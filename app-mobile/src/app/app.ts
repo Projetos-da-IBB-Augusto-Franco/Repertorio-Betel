@@ -20,22 +20,22 @@ const semAcento = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, 
                   (apagar)="apagar()" (cancelar)="voltar()" />
     } @else if (aberta(); as m) {
       <header>
-        <button aria-label="Voltar" (click)="voltar()">‹</button>
+        <button aria-label="Voltar" (click)="voltar()" class="icone"><svg viewBox="0 0 24 24"><path d="M15.4 7.4 14 6l-6 6 6 6 1.4-1.4-4.6-4.6z"/></svg></button>
         <span>
           @if (m.cifra?.trim()) {
             <button class="chip" (click)="verCifra.set(!verCifra())">{{ verCifra() ? 'Letra' : 'Cifra' }}</button>
           }
-          <button aria-label="Baixar em PDF" (click)="baixando.set(true)">⤓</button>
-          <button aria-label="Opções de leitura" (click)="opcoes.set(true)">⋮</button>
+          <button aria-label="Baixar em PDF" (click)="baixando.set(true)" class="icone"><svg viewBox="0 0 24 24"><path d="M5 20h14v-2H5zM19 9h-4V3H9v6H5l7 7z"/></svg></button>
+          <button aria-label="Opções de leitura" (click)="opcoes.set(true)" class="icone"><svg viewBox="0 0 24 24"><path d="M12 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm0 2a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm0 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></svg></button>
         </span>
       </header>
       @if (opcoes()) {
         <div class="fundo" (click)="opcoes.set(false)">
           <div class="folhinha" role="dialog" aria-label="Opções de leitura" (click)="$event.stopPropagation()">
             <div class="titulo"><b>Opções de leitura</b><button aria-label="Fechar" (click)="opcoes.set(false)">✕</button></div>
+            @if (admin()) { <button class="opcao" (click)="opcoes.set(false); editar(m)">✎ Editar música</button> }
             <button class="opcao" (click)="ajustar(2)">+ Aumentar letra</button>
             <button class="opcao" (click)="ajustar(-2)">− Diminuir letra</button>
-            @if (admin()) { <button class="opcao" (click)="opcoes.set(false); editar(m)">✎ Editar música</button> }
           </div>
         </div>
       }
@@ -62,9 +62,14 @@ const semAcento = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, 
           <input type="search" placeholder="Buscar por nome ou trecho" [value]="busca()"
                  (input)="busca.set($any($event.target).value)" />
         } @else {
-          <h2>Início</h2>
-          @if (admin()) { <button class="musica" (click)="editar('nova')">+ Adicionar nova música</button> }
-          <h3>Visto recentemente</h3>
+          <h2 class="limpo">Início</h2>
+          @if (admin()) { <button class="musica principal" (click)="editar('nova')">+ Adicionar nova música</button> }
+          <div class="subtitulo">
+            <h3>Visto recentemente</h3>
+            @if (recentes().length) {
+              <button aria-label="Apagar vistos recentemente" (click)="limparRecentes()"><svg width="16" height="16" viewBox="0 0 24 24"><path d="M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6zM19 4h-3.5l-1-1h-5l-1 1H5v2h14z"/></svg></button>
+            }
+          </div>
         }
         @if (aviso()) { <p>{{ aviso() }}</p> }
         @for (m of lista(); track m.id) {
@@ -107,6 +112,15 @@ const semAcento = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, 
               border: 1px solid #e6e6e6; border-radius: 12px; padding: 12px; margin-bottom: 8px; font-weight: 600; }
     .musica span { flex: 1; }
     i { background: #ebe8fd; color: #043f6a; border-radius: 8px; padding: 6px 10px; font-style: normal; }
+    header span { display: flex; align-items: center; gap: 4px; }
+    header button.icone { width: 52px; height: 52px; padding: 0; }
+    .icone svg { width: 30px; height: 30px; fill: currentColor; vertical-align: middle; }
+    header button.chip { background: #ebe8fd; color: #043f6a; border-radius: 12px; margin-right: 4px; }
+    h2.limpo { text-decoration: none; }
+    .musica.principal { background: #043f6a; color: #fff; justify-content: center; }
+    .subtitulo { display: flex; justify-content: space-between; align-items: center; }
+    .subtitulo button { width: 32px; height: 32px; padding: 0; background: none; color: #8a8a93; }
+    .subtitulo svg { fill: currentColor; vertical-align: middle; }
     article { white-space: pre-wrap; background: #fff; border-radius: 12px; padding: 16px; line-height: 1.7; }
   `,
 })
@@ -153,6 +167,12 @@ export class App {
   }
 
   editar(m: Musica | 'nova') { history.pushState(null, ''); this.editando.set(m); }
+
+  async limparRecentes() {
+    if (!(await perguntar('Apagar a lista de vistos recentemente?'))) return;
+    this.recentes.set([]);
+    localStorage.removeItem('recentes');
+  }
 
   voltar() { history.back(); }
 

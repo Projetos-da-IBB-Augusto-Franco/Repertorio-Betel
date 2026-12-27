@@ -7,7 +7,7 @@ import { avisar, perguntar } from '../servicos/aviso';
   selector: 'app-editor',
   template: `
     <header>
-      <button (click)="cancelar.emit()">‹ Voltar</button>
+      <button class="icone" aria-label="Voltar" (click)="cancelar.emit()"><svg viewBox="0 0 24 24"><path d="M15.4 7.4 14 6l-6 6 6 6 1.4-1.4-4.6-4.6z"/></svg></button>
       <b>{{ musica() ? 'Editar música' : 'Adicionar música' }}</b>
     </header>
     <main>
@@ -28,7 +28,8 @@ import { avisar, perguntar } from '../servicos/aviso';
   styles: `
     :host { display: flex; flex-direction: column; height: 100dvh; }
     header { display: flex; gap: 12px; align-items: center; background: #043f6a; color: #fff; padding: 12px 16px; }
-    header button { background: none; border: 0; color: inherit; font: inherit; min-height: 44px; }
+    header button { background: none; border: 0; color: inherit; width: 52px; height: 52px; padding: 0; margin-left: -8px; }
+    header svg { width: 30px; height: 30px; fill: currentColor; }
     main { flex: 1; overflow: auto; padding: 16px; display: flex; flex-direction: column; gap: 14px; }
     label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; }
     input, textarea { font: inherit; font-weight: 400; padding: 12px; border: 1px solid #ccc; border-radius: 10px; }

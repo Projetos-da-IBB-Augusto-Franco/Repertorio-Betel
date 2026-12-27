@@ -17,6 +17,12 @@ export const ler = <T>(chave: string): T[] => JSON.parse(localStorage.getItem(ch
 export async function sincronizar(): Promise<Musica[]> {
   const locais = new Map(ler<Musica>('musicas').map((m) => [m.id, m]));
   let ultima = Number(localStorage.getItem('ultima') ?? 0);
+  // primeira abertura: usa as letras que vieram junto com o app, sem gastar leituras
+  if (!locais.size) {
+    const semente = await fetch('musicas.json').then((r) => r.json()).catch(() => null);
+    for (const m of (semente?.musicas ?? []) as Musica[]) locais.set(m.id, m);
+    ultima = semente?.ultima ?? ultima;
+  }
   const todas = collection(db, 'musicas');
   const dados = await getDocs(
     locais.size ? query(todas, where('atualizado', '>', Timestamp.fromMillis(ultima))) : todas,
@@ -62,7 +68,11 @@ export function observarConta(avisar: (admin: boolean, logado: boolean, tons: Re
     if (u.displayName) nomeConta.set(u.displayName);
     let tons: Record<number, string> = JSON.parse(localStorage.getItem('tons') ?? '{}');
     avisar(false, true, tons);
-    const admin = await getDoc(doc(db, 'admins', u.uid)).then((d) => d.exists(), () => false);
+    // contas criadas direto no Firebase não têm nome: usa o que está em "admins"
+    const admin = await getDoc(doc(db, 'admins', u.uid)).then((d) => {
+      if (!u.displayName && d.data()?.['nome']) nomeConta.set(d.data()!['nome']);
+      return d.exists();
+    }, () => false);
     try {
       const dados = await getDocs(collection(db, 'usuarios', u.uid, 'tons'));
       tons = Object.fromEntries(dados.docs.map((d) => [d.id, d.data()['tom']]));
