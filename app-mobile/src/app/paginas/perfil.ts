@@ -1,14 +1,16 @@
 import { Component, computed, input, output, signal } from '@angular/core';
 import { criarConta, entrar, Musica, nomeConta, recuperarSenha, sair } from '../servicos/dados';
+import { Controle } from './controle';
 import { filtrar } from '../servicos/busca';
 import { avisar, perguntar } from '../servicos/aviso';
 
 // fora da classe para a tela continuar onde estava ao voltar de uma música
-export const vendoTons = signal(false);
+export const tela = signal<'' | 'tons' | 'controle'>('');
 const busca = signal('');
 
 @Component({
   selector: 'app-perfil',
+  imports: [Controle],
   host: { '[class.centro]': '!logado()' },
   template: `
     @if (!logado()) {
@@ -16,13 +18,15 @@ const busca = signal('');
         <h2>{{ criando() ? 'Criar conta' : 'Entrar' }}</h2>
         @if (criando()) { <label>Nome<input #nome placeholder="Seu nome" autocomplete="name" /></label> }
         <label>E-mail<input #email type="email" placeholder="Seu e-mail" autocomplete="email" /></label>
-        <label>Senha<span class="senha"><input #senha [type]="ver() ? 'text' : 'password'" placeholder="Mínimo 6 caracteres" /><button type="button" [attr.aria-label]="ver() ? 'Esconder senha' : 'Mostrar senha'" (click)="ver.set(!ver())"><svg viewBox="0 0 24 24"><path d="M12 5C6 5 2 12 2 12s4 7 10 7 10-7 10-7-4-7-10-7zm0 11a4 4 0 1 1 0-8 4 4 0 0 1 0 8zm0-2a2 2 0 1 0 0-4 2 2 0 0 0 0 4z"/></svg></button></span></label>
-        @if (criando()) { <label>Confirmar senha<span class="senha"><input #repetida [type]="ver() ? 'text' : 'password'" placeholder="Repita a senha" /><button type="button" [attr.aria-label]="ver() ? 'Esconder senha' : 'Mostrar senha'" (click)="ver.set(!ver())"><svg viewBox="0 0 24 24"><path d="M12 5C6 5 2 12 2 12s4 7 10 7 10-7 10-7-4-7-10-7zm0 11a4 4 0 1 1 0-8 4 4 0 0 1 0 8zm0-2a2 2 0 1 0 0-4 2 2 0 0 0 0 4z"/></svg></button></span></label> }
+        <label>Senha<span class="senha"><input #senha [type]="ver() ? 'text' : 'password'" placeholder="Mínimo 6 caracteres" /><button type="button" class="olho" [attr.aria-label]="ver() ? 'Esconder senha' : 'Mostrar senha'" (click)="ver.set(!ver())"><svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/>@if (ver()) {<path d="M3 3l18 18"/>}</svg></button></span></label>
+        @if (criando()) { <label>Confirmar senha<span class="senha"><input #repetida [type]="ver() ? 'text' : 'password'" placeholder="Repita a senha" /><button type="button" class="olho" [attr.aria-label]="ver() ? 'Esconder senha' : 'Mostrar senha'" (click)="ver.set(!ver())"><svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/>@if (ver()) {<path d="M3 3l18 18"/>}</svg></button></span></label> }
         @if (!criando()) { <button class="link direita" (click)="esqueci(email.value)">Esqueci a senha</button> }
         <button class="principal" (click)="enviar(email.value, senha.value)">{{ criando() ? 'Cadastrar' : 'Entrar' }}</button>
       </div>
       <button class="link" (click)="criando.set(!criando())">{{ criando() ? 'Já tenho conta' : 'Não tem conta? Cadastre-se' }}</button>
-    } @else if (vendoTons()) {
+    } @else if (tela() === 'controle' && admin()) {
+      <app-controle [musicas]="todas()" (abrir)="abrir.emit($event)" />
+    } @else if (tela() === 'tons') {
       <input type="search" placeholder="Pesquisar nos meus tons" [value]="busca()" (input)="busca.set($any($event.target).value)" />
       @for (m of filtradas(); track m.id) {
         <button class="linha" (click)="abrir.emit(m)"><span>{{ m.nome }}</span><b>{{ tons()[m.id] }}</b></button>
@@ -31,7 +35,8 @@ const busca = signal('');
       }
     } @else {
       <h2 class="ola">Olá, @if (nome()) { <b class="nome">{{ primeiroNome() }}</b> } @else { bem-vindo }</h2>
-      <button class="linha" (click)="abrirTons()"><span>★ Meus tons</span><b>{{ salvas().length }}</b></button>
+      <button class="linha" (click)="ir('tons')"><span>★ Meus tons</span><b>{{ salvas().length }}</b></button>
+      @if (admin()) { <button (click)="ir('controle')">Controle do repertório</button> }
       <button class="sair" (click)="confirmarSaida()">Sair</button>
     }
   `,
@@ -46,9 +51,10 @@ const busca = signal('');
     .linha { display: flex; align-items: center; gap: 12px; }
     .linha span { flex: 1; }
     .linha b { min-width: 3em; text-align: right; color: #043f6a; }
-    .senha { display: flex; gap: 6px; }
-    .senha input { flex: 1; min-width: 0; }
-    .senha svg { width: 22px; height: 22px; fill: currentColor; vertical-align: middle; }
+    .senha { position: relative; display: flex; }
+    .senha input { flex: 1; min-width: 0; padding-right: 48px; }
+    .senha .olho { position: absolute; right: 2px; top: 0; bottom: 0; width: 44px; padding: 0; border: 0; background: none; text-align: center; color: #6b6b76; }
+    .senha svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; vertical-align: middle; }
     .cartao { display: flex; flex-direction: column; gap: 14px; background: #fff; border: 1px solid #e6e6e6; border-radius: 16px; padding: 20px; }
     .cartao input { font-weight: 400; }
     label { display: flex; flex-direction: column; gap: 6px; font-weight: 600; }
@@ -65,15 +71,16 @@ export class Perfil {
   tons = input<Record<number, string>>({});
   abrir = output<Musica>();
   criando = signal(false);
-  vendoTons = vendoTons;
+  tela = tela;
+  todas = input<Musica[]>([]);
   busca = busca;
   ver = signal(false);
   nome = nomeConta;
   filtradas = computed(() => filtrar(this.salvas(), this.busca()));
 
-  abrirTons() {
+  ir(destino: 'tons' | 'controle') {
     history.pushState(null, '');
-    vendoTons.set(true);
+    tela.set(destino);
   }
 
   async confirmarSaida() {
