@@ -1,8 +1,11 @@
 import { Component, computed, input, output, signal } from '@angular/core';
 import { criarConta, entrar, Musica, nomeConta, recuperarSenha, sair } from '../servicos/dados';
+import { filtrar } from '../servicos/busca';
 import { avisar, perguntar } from '../servicos/aviso';
 
-const simples = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+// fora da classe para a tela continuar onde estava ao voltar de uma música
+export const vendoTons = signal(false);
+const busca = signal('');
 
 @Component({
   selector: 'app-perfil',
@@ -13,24 +16,22 @@ const simples = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, ''
         <h2>{{ criando() ? 'Criar conta' : 'Entrar' }}</h2>
         @if (criando()) { <label>Nome<input #nome placeholder="Seu nome" autocomplete="name" /></label> }
         <label>E-mail<input #email type="email" placeholder="Seu e-mail" autocomplete="email" /></label>
-        <label>Senha<input #senha type="password" placeholder="Mínimo 6 caracteres" /></label>
-        @if (criando()) { <label>Confirmar senha<input #repetida type="password" placeholder="Repita a senha" /></label> }
+        <label>Senha<span class="senha"><input #senha [type]="ver() ? 'text' : 'password'" placeholder="Mínimo 6 caracteres" /><button type="button" [attr.aria-label]="ver() ? 'Esconder senha' : 'Mostrar senha'" (click)="ver.set(!ver())"><svg viewBox="0 0 24 24"><path d="M12 5C6 5 2 12 2 12s4 7 10 7 10-7 10-7-4-7-10-7zm0 11a4 4 0 1 1 0-8 4 4 0 0 1 0 8zm0-2a2 2 0 1 0 0-4 2 2 0 0 0 0 4z"/></svg></button></span></label>
+        @if (criando()) { <label>Confirmar senha<span class="senha"><input #repetida [type]="ver() ? 'text' : 'password'" placeholder="Repita a senha" /><button type="button" [attr.aria-label]="ver() ? 'Esconder senha' : 'Mostrar senha'" (click)="ver.set(!ver())"><svg viewBox="0 0 24 24"><path d="M12 5C6 5 2 12 2 12s4 7 10 7 10-7 10-7-4-7-10-7zm0 11a4 4 0 1 1 0-8 4 4 0 0 1 0 8zm0-2a2 2 0 1 0 0-4 2 2 0 0 0 0 4z"/></svg></button></span></label> }
         @if (!criando()) { <button class="link direita" (click)="esqueci(email.value)">Esqueci a senha</button> }
         <button class="principal" (click)="enviar(email.value, senha.value)">{{ criando() ? 'Cadastrar' : 'Entrar' }}</button>
       </div>
       <button class="link" (click)="criando.set(!criando())">{{ criando() ? 'Já tenho conta' : 'Não tem conta? Cadastre-se' }}</button>
     } @else if (vendoTons()) {
-      <button (click)="vendoTons.set(false); busca.set('')">‹ Voltar</button>
-      <h2>Meus tons</h2>
-      <input type="search" placeholder="Pesquisar nos meus tons" (input)="busca.set($any($event.target).value)" />
+      <input type="search" placeholder="Pesquisar nos meus tons" [value]="busca()" (input)="busca.set($any($event.target).value)" />
       @for (m of filtradas(); track m.id) {
-        <button (click)="abrir.emit(m)">{{ m.nome }} <b>{{ tons()[m.id] }}</b></button>
+        <button class="linha" (click)="abrir.emit(m)"><span>{{ m.nome }}</span><b>{{ tons()[m.id] }}</b></button>
       } @empty {
         <p>{{ salvas().length ? 'Nenhuma música encontrada.' : 'Abra uma cifra, escolha o tom e toque na estrela.' }}</p>
       }
     } @else {
       <h2 class="ola">Olá, @if (nome()) { <b class="nome">{{ primeiroNome() }}</b> } @else { bem-vindo }</h2>
-      <button (click)="vendoTons.set(true)">★ Meus tons <b>{{ salvas().length }}</b></button>
+      <button class="linha" (click)="abrirTons()"><span>★ Meus tons</span><b>{{ salvas().length }}</b></button>
       <button class="sair" (click)="confirmarSaida()">Sair</button>
     }
   `,
@@ -39,10 +40,15 @@ const simples = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, ''
     h2 { margin: 0; }
     :host.centro { justify-content: center; min-height: 100%; max-width: 420px; margin: 0 auto; }
     .ola { font-size: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-decoration: none; }
-    .ola .nome { float: none; }
+    .ola .nome { color: #043f6a; }
     input, button { font: inherit; padding: 14px; border-radius: 12px; border: 1px solid #ddd; background: #fff; color: inherit; }
     button { font-weight: 600; text-align: left; }
-    b { float: right; color: #043f6a; }
+    .linha { display: flex; align-items: center; gap: 12px; }
+    .linha span { flex: 1; }
+    .linha b { min-width: 3em; text-align: right; color: #043f6a; }
+    .senha { display: flex; gap: 6px; }
+    .senha input { flex: 1; min-width: 0; }
+    .senha svg { width: 22px; height: 22px; fill: currentColor; vertical-align: middle; }
     .cartao { display: flex; flex-direction: column; gap: 14px; background: #fff; border: 1px solid #e6e6e6; border-radius: 16px; padding: 20px; }
     .cartao input { font-weight: 400; }
     label { display: flex; flex-direction: column; gap: 6px; font-weight: 600; }
@@ -59,10 +65,16 @@ export class Perfil {
   tons = input<Record<number, string>>({});
   abrir = output<Musica>();
   criando = signal(false);
-  vendoTons = signal(false);
-  busca = signal('');
+  vendoTons = vendoTons;
+  busca = busca;
+  ver = signal(false);
   nome = nomeConta;
-  filtradas = computed(() => this.salvas().filter((m) => simples(m.nome).includes(simples(this.busca()))));
+  filtradas = computed(() => filtrar(this.salvas(), this.busca()));
+
+  abrirTons() {
+    history.pushState(null, '');
+    vendoTons.set(true);
+  }
 
   async confirmarSaida() {
     if (await perguntar('Sair da sua conta?')) await sair();
@@ -82,8 +94,11 @@ export class Perfil {
       if (senha !== this.campo('Repita a senha')) return void (await avisar('As senhas não são iguais.'));
       await criarConta(nome, email.trim(), senha);
       this.criando.set(false);
-    } catch {
-      await avisar(this.criando() ? 'Não foi possível criar a conta. Confira o e-mail e a senha.' : 'E-mail ou senha incorretos.');
+    } catch (erro) {
+      const codigo = (erro as { code?: string }).code;
+      if (codigo === 'auth/email-already-in-use') await avisar('Esse e-mail já tem conta. Toque em "Já tenho conta" para entrar.');
+      else if (codigo === 'auth/weak-password') await avisar('A senha precisa ter pelo menos 6 caracteres.');
+      else await avisar(this.criando() ? 'Não foi possível criar a conta. Confira o e-mail e a senha.' : 'E-mail ou senha incorretos.');
     }
   }
 

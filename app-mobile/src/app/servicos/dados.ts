@@ -40,7 +40,7 @@ export async function sincronizar(): Promise<Musica[]> {
 }
 
 export const gravar = (m: Musica) =>
-  setDoc(doc(db, 'musicas', String(m.id)), { ...m, atualizado: serverTimestamp() }, { merge: true });
+  setDoc(doc(db, 'musicas', String(m.id)), { ...m, atualizado: serverTimestamp(), atualizadoPor: auth.currentUser?.uid ?? '' }, { merge: true });
 
 export const entrar = (email: string, senha: string) => signInWithEmailAndPassword(auth, email, senha);
 export const sair = () => signOut(auth);

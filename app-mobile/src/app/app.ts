@@ -2,12 +2,12 @@ import { Component, computed, signal, viewChild } from '@angular/core';
 import { gravar, guardarTom, ler, Musica, observarConta, sincronizar } from './servicos/dados';
 import { avisar, perguntar } from './servicos/aviso';
 import { Editor } from './paginas/editor';
-import { Perfil } from './paginas/perfil';
+import { filtrar, normalizar } from './servicos/busca';
+import { Perfil, vendoTons } from './paginas/perfil';
 import { Cifra } from './componentes/cifra';
 import { Baixar } from './componentes/baixar';
 import { Aviso } from './componentes/aviso';
 
-const semAcento = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 @Component({
   selector: 'app-root',
@@ -54,7 +54,10 @@ const semAcento = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, 
         }
       </main>
     } @else {
-      <header><b>{{ aba() === 'inicio' ? 'Repertório Betel' : aba() === 'busca' ? 'Pesquisar' : 'Perfil' }}</b><img src="logo-branca.svg" alt="" width="40" height="40" /></header>
+      <header>@if (aba() === 'perfil' && vendoTons() && logado()) {
+          <button class="icone" aria-label="Voltar" (click)="voltar()"><svg viewBox="0 0 24 24"><path d="M15.4 7.4 14 6l-6 6 6 6 1.4-1.4-4.6-4.6z"/></svg></button>
+        }
+        <b>{{ aba() === 'perfil' && vendoTons() && logado() ? 'Meus tons' : aba() === 'inicio' ? 'Repertório Betel' : aba() === 'busca' ? 'Pesquisar' : 'Perfil' }}</b><img src="logo-branca.svg" alt="" width="40" height="40" /></header>
       <main>
         @if (aba() === 'perfil') {
           <app-perfil [logado]="logado()" [admin]="admin()" [salvas]="salvas()" [tons]="tons()" (abrir)="abrir($event, true)" />
@@ -135,6 +138,7 @@ export class App {
   tons = signal<Record<number, string>>({});
   salvas = computed(() => this.musicas().filter((m) => this.tons()[m.id]));
   opcoes = signal(false);
+  vendoTons = vendoTons;
   baixando = signal(false);
   leitorCifra = viewChild(Cifra);
   editor = viewChild(Editor);
@@ -149,8 +153,7 @@ export class App {
     if (this.aba() === 'inicio') {
       return this.recentes().flatMap((id) => this.musicas().filter((m) => m.id === id));
     }
-    const termo = semAcento(this.busca().trim());
-    return this.musicas().filter((m) => semAcento(m.nome + ' ' + m.letra).includes(termo));
+    return filtrar(this.musicas(), this.busca());
   });
 
   constructor() {
@@ -179,7 +182,7 @@ export class App {
   fechar() {
     this.opcoes.set(false);
     this.baixando.set(false);
-    if (!this.editando()) return this.aberta.set(null);
+    if (!this.editando()) return this.aberta() ? this.aberta.set(null) : vendoTons.set(false);
     if (!this.semPerguntar && this.editor()?.mudou()) {
       history.pushState(null, '');
       perguntar('Há alterações não salvas. Descartar?').then((sim) => {
@@ -213,6 +216,8 @@ export class App {
   async salvar(campos: Omit<Musica, 'id'>) {
     const e = this.editando();
     const m: Musica = { ...campos, id: e && e !== 'nova' ? e.id : Date.now() };
+    const igual = this.musicas().find((x) => x.id !== m.id && normalizar(x.nome) === normalizar(m.nome));
+    if (igual && !(await perguntar(`Já existe uma música chamada "${igual.nome}". Salvar mesmo assim?`))) return;
     if (!(await this.enviar(m))) return;
     if (this.aberta()) this.aberta.set(m);
     this.semPerguntar = true;
