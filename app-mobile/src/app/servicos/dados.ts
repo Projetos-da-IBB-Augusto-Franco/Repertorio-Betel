@@ -1,6 +1,7 @@
+import { signal } from '@angular/core';
 import { initializeApp } from 'firebase/app';
-import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut } from 'firebase/auth';
-import { collection, doc, getDoc, getDocs, getFirestore, query, serverTimestamp, setDoc,
+import { createUserWithEmailAndPassword, getAuth, onAuthStateChanged, sendPasswordResetEmail, updateProfile, signInWithEmailAndPassword, signOut } from 'firebase/auth';
+import { collection, deleteDoc, doc, getDoc, getDocs, getFirestore, query, serverTimestamp, setDoc,
          Timestamp, where } from 'firebase/firestore';
 import { firebaseConfig } from './firebase-config';
 
@@ -38,10 +39,37 @@ export const gravar = (m: Musica) =>
 export const entrar = (email: string, senha: string) => signInWithEmailAndPassword(auth, email, senha);
 export const sair = () => signOut(auth);
 
-export function observarAdmin(avisar: (admin: boolean, logado: boolean) => void) {
+export const nomeConta = signal('');
+
+export async function criarConta(nome: string, email: string, senha: string) {
+  const { user } = await createUserWithEmailAndPassword(auth, email, senha);
+  await updateProfile(user, { displayName: nome });
+  nomeConta.set(nome);
+}
+export const recuperarSenha = (email: string) => sendPasswordResetEmail(auth, email);
+
+const meuTom = (id: number) => doc(db, 'usuarios', auth.currentUser!.uid, 'tons', String(id));
+export const guardarTom = (id: number, tom: string) => (tom ? setDoc(meuTom(id), { tom }) : deleteDoc(meuTom(id)));
+
+// Uma cópia dos tons fica no aparelho para funcionar sem internet
+export function observarConta(avisar: (admin: boolean, logado: boolean, tons: Record<number, string>) => void) {
   onAuthStateChanged(auth, async (u) => {
-    if (!u) return avisar(false, false);
+    if (!u) {
+      localStorage.removeItem('tons');
+      nomeConta.set('');
+      return avisar(false, false, {});
+    }
+    if (u.displayName) nomeConta.set(u.displayName);
+    let tons: Record<number, string> = JSON.parse(localStorage.getItem('tons') ?? '{}');
+    avisar(false, true, tons);
     const admin = await getDoc(doc(db, 'admins', u.uid)).then((d) => d.exists(), () => false);
-    avisar(admin, true);
+    try {
+      const dados = await getDocs(collection(db, 'usuarios', u.uid, 'tons'));
+      tons = Object.fromEntries(dados.docs.map((d) => [d.id, d.data()['tom']]));
+      localStorage.setItem('tons', JSON.stringify(tons));
+    } catch (erro) {
+      console.error(erro);
+    }
+    avisar(admin, true, tons);
   });
-} 
+}

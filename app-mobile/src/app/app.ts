@@ -1,15 +1,20 @@
-import { Component, computed, signal } from '@angular/core';
-import { entrar, gravar, ler, Musica, observarAdmin, sair, sincronizar } from './dados';
-import { Editor } from './editor';
-import { Cifra } from './cifra';
+import { Component, computed, signal, viewChild } from '@angular/core';
+import { gravar, guardarTom, ler, Musica, observarConta, sincronizar } from './servicos/dados';
+import { avisar, perguntar } from './servicos/aviso';
+import { Editor } from './paginas/editor';
+import { Perfil } from './paginas/perfil';
+import { Cifra } from './componentes/cifra';
+import { Baixar } from './componentes/baixar';
+import { Aviso } from './componentes/aviso';
 
 const semAcento = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 @Component({
   selector: 'app-root',
-  imports: [Editor, Cifra],
+  imports: [Editor, Cifra, Perfil, Aviso, Baixar],
   host: { '(window:popstate)': 'fechar()' },
   template: `
+    <app-aviso />
     @if (editando(); as e) {
       <app-editor [musica]="e === 'nova' ? null : e" (salvar)="salvar($event)"
                   (apagar)="apagar()" (cancelar)="voltar()" />
@@ -18,34 +23,41 @@ const semAcento = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, 
         <button aria-label="Voltar" (click)="voltar()">‹</button>
         <span>
           @if (m.cifra?.trim()) {
-            <button (click)="verCifra.set(!verCifra())">{{ verCifra() ? 'Letra' : 'Cifra' }}</button>
+            <button class="chip" (click)="verCifra.set(!verCifra())">{{ verCifra() ? 'Letra' : 'Cifra' }}</button>
           }
-          @if (admin()) { <button (click)="editar(m)">Editar</button> }
-          <button aria-label="Diminuir letra" (click)="ajustar(-2)">A−</button>
-          <button aria-label="Aumentar letra" (click)="ajustar(2)">A+</button>
+          <button aria-label="Baixar em PDF" (click)="baixando.set(true)">⤓</button>
+          <button aria-label="Opções de leitura" (click)="opcoes.set(true)">⋮</button>
         </span>
       </header>
+      @if (opcoes()) {
+        <div class="fundo" (click)="opcoes.set(false)">
+          <div class="folhinha" role="dialog" aria-label="Opções de leitura" (click)="$event.stopPropagation()">
+            <div class="titulo"><b>Opções de leitura</b><button aria-label="Fechar" (click)="opcoes.set(false)">✕</button></div>
+            <button class="opcao" (click)="ajustar(2)">+ Aumentar letra</button>
+            <button class="opcao" (click)="ajustar(-2)">− Diminuir letra</button>
+            @if (admin()) { <button class="opcao" (click)="opcoes.set(false); editar(m)">✎ Editar música</button> }
+          </div>
+        </div>
+      }
+      @if (baixando()) {
+        <app-baixar [musica]="m" [cifra]="verCifra() && !!m.cifra?.trim()" [passos]="leitorCifra()?.passos() ?? 0" (fechar)="baixando.set(false)" />
+      }
       <main>
-        <h2>{{ m.nome }}</h2>
         @if (verCifra() && m.cifra?.trim()) {
-          <app-cifra [texto]="m.cifra!" [tom]="m.tom" [style.font-size.px]="tamanho()" />
+          <app-cifra [texto]="m.cifra!" [tom]="m.tom" [style.font-size.px]="tamanho()"
+                     [tomSalvo]="tons()[m.id]" (guardar)="salvarTom(m.id, $event)">
+            <h2>{{ m.nome }}</h2>
+          </app-cifra>
         } @else {
+          <h2>{{ m.nome }}</h2>
           <article [style.font-size.px]="tamanho()">{{ m.letra }}</article>
         }
       </main>
     } @else {
-      <header><b>{{ aba() === 'inicio' ? 'Repertório Betel' : aba() === 'busca' ? 'Pesquisar' : 'Perfil' }}</b></header>
+      <header><b>{{ aba() === 'inicio' ? 'Repertório Betel' : aba() === 'busca' ? 'Pesquisar' : 'Perfil' }}</b><img src="logo-branca.svg" alt="" width="40" height="40" /></header>
       <main>
         @if (aba() === 'perfil') {
-          @if (logado()) {
-            <p>{{ admin() ? 'Você é admin.' : 'Esta conta não é de admin.' }}</p>
-            <button class="musica" (click)="sair()">Sair</button>
-          } @else {
-            <input #email type="email" placeholder="E-mail" />
-            <input #senha type="password" placeholder="Senha" (keyup.enter)="login(email.value, senha.value)" />
-            <button class="musica" (click)="login(email.value, senha.value)">Entrar</button>
-            <p>{{ erroLogin() }}</p>
-          }
+          <app-perfil [logado]="logado()" [admin]="admin()" [salvas]="salvas()" [tons]="tons()" (abrir)="abrir($event, true)" />
         } @else if (aba() === 'busca') {
           <input type="search" placeholder="Buscar por nome ou trecho" [value]="busca()"
                  (input)="busca.set($any($event.target).value)" />
@@ -65,9 +77,9 @@ const semAcento = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, 
         }
       </main>
       <nav>
-        <button [class.ativa]="aba() === 'busca'" (click)="aba.set('busca')">Pesquisar</button>
-        <button [class.ativa]="aba() === 'inicio'" (click)="aba.set('inicio')">Início</button>
-        <button [class.ativa]="aba() === 'perfil'" (click)="aba.set('perfil')">Perfil</button>
+        <button [class.ativa]="aba() === 'busca'" (click)="aba.set('busca')" aria-label="Pesquisar"><svg viewBox="0 0 24 24"><path d="M15.5 14h-.8l-.3-.3A6.5 6.5 0 1 0 13.700 14.400l.300.300v.800l5 5 1.500-1.500zm-6 0a4.500 4.500 0 1 1 0-9 4.500 4.500 0 0 1 0 9z"/></svg></button>
+        <button [class.ativa]="aba() === 'inicio'" (click)="aba.set('inicio')" aria-label="Início"><svg viewBox="0 0 24 24"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg></button>
+        <button [class.ativa]="aba() === 'perfil'" (click)="aba.set('perfil')" aria-label="Perfil"><svg viewBox="0 0 24 24"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm0 2c-2.700 0-8 1.300-8 4v2h16v-2c0-2.700-5.300-4-8-4z"/></svg></button>
       </nav>
     }
   `,
@@ -81,7 +93,11 @@ const semAcento = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, 
     button { font: inherit; border: 0; cursor: pointer; }
     header button, nav button { background: none; color: inherit; min-width: 44px; min-height: 44px;
                                 border-radius: 22px; padding: 0 16px; font-weight: 600; }
-    nav .ativa { background: #fff; color: #043f6a; }
+    nav .ativa { background: #043f6a; color: #fff; }
+    nav { background: #fff; color: #043f6a; }
+    nav button { min-width: 72px; }
+    nav svg { width: 26px; height: 26px; fill: currentColor; vertical-align: middle; }
+    .chip { background: #ebe8fd; color: #043f6a; border-radius: 10px; }
     main { flex: 1; overflow: auto; padding: 16px; }
     h2 { margin: 0 0 12px; text-decoration: underline; }
     input:not([type=search]) { display: block; }
@@ -99,11 +115,16 @@ export class App {
   editando = signal<Musica | 'nova' | null>(null);
   admin = signal(false);
   logado = signal(false);
-  erroLogin = signal('');
-  sair = sair;
   busca = signal('');
   aviso = signal('Carregando...');
-  tamanho = signal(18);
+  tamanho = signal(Number(localStorage.getItem('tamanho')) || 17);
+  tons = signal<Record<number, string>>({});
+  salvas = computed(() => this.musicas().filter((m) => this.tons()[m.id]));
+  opcoes = signal(false);
+  baixando = signal(false);
+  leitorCifra = viewChild(Cifra);
+  editor = viewChild(Editor);
+  private semPerguntar = false;
   verCifra = signal(false);
   aberta = signal<Musica | null>(null);
   musicas = signal<Musica[]>([]);
@@ -120,14 +141,14 @@ export class App {
 
   constructor() {
     this.carregar();
-    observarAdmin((admin, logado) => { this.admin.set(admin); this.logado.set(logado); });
+    observarConta((admin, logado, tons) => { this.admin.set(admin); this.logado.set(logado); this.tons.set(tons); });
   }
 
-  abrir(m: Musica) {
+  abrir(m: Musica, naCifra = false) {
     this.recentes.set([m.id, ...this.recentes().filter((id) => id !== m.id)].slice(0, 8));
     localStorage.setItem('recentes', JSON.stringify(this.recentes()));
     history.pushState(null, '');
-    this.verCifra.set(false);
+    this.verCifra.set(naCifra);
     this.aberta.set(m);
   }
 
@@ -136,15 +157,37 @@ export class App {
   voltar() { history.back(); }
 
   fechar() {
-    if (this.editando()) this.editando.set(null);
-    else this.aberta.set(null);
+    this.opcoes.set(false);
+    this.baixando.set(false);
+    if (!this.editando()) return this.aberta.set(null);
+    if (!this.semPerguntar && this.editor()?.mudou()) {
+      history.pushState(null, '');
+      perguntar('Há alterações não salvas. Descartar?').then((sim) => {
+        if (sim) { this.semPerguntar = true; this.voltar(); }
+      });
+      return;
+    }
+    this.semPerguntar = false;
+    this.editando.set(null);
   }
 
-  ajustar(passo: number) { this.tamanho.update((t) => Math.min(32, Math.max(14, t + passo))); }
+  ajustar(passo: number) {
+    this.tamanho.update((t) => Math.min(32, Math.max(10, t + passo)));
+    localStorage.setItem('tamanho', String(this.tamanho()));
+  }
 
-  async login(email: string, senha: string) {
-    this.erroLogin.set('');
-    await entrar(email.trim(), senha).catch(() => this.erroLogin.set('E-mail ou senha incorretos.'));
+  async salvarTom(id: number, tom: string) {
+    if (!this.logado()) { await avisar('Entre na aba Perfil para salvar o seu tom.'); return; }
+    if (!navigator.onLine) { await avisar('Sem internet. Conecte para salvar.'); return; }
+    try {
+      await guardarTom(id, tom);
+      const tons = { ...this.tons() };
+      if (tom) tons[id] = tom; else delete tons[id];
+      this.tons.set(tons);
+      localStorage.setItem('tons', JSON.stringify(tons));
+    } catch {
+      await avisar('Não foi possível salvar o tom.');
+    }
   }
 
   async salvar(campos: Omit<Musica, 'id'>) {
@@ -152,6 +195,7 @@ export class App {
     const m: Musica = { ...campos, id: e && e !== 'nova' ? e.id : Date.now() };
     if (!(await this.enviar(m))) return;
     if (this.aberta()) this.aberta.set(m);
+    this.semPerguntar = true;
     this.voltar();
   }
 
@@ -159,18 +203,19 @@ export class App {
     const e = this.editando();
     if (!e || e === 'nova' || !(await this.enviar({ ...e, apagada: true }))) return;
     this.aberta.set(null);
+    this.semPerguntar = true;
     history.go(-2);
   }
 
   async enviar(m: Musica): Promise<boolean> {
-    if (!navigator.onLine) { alert('Sem internet. Conecte para salvar.'); return false; }
+    if (!navigator.onLine) { avisar('Sem internet. Conecte para salvar.'); return false; }
     try {
       await gravar(m);
       await this.carregar();
       return true;
     } catch (erro) {
       console.error(erro);
-      alert('Não foi possível salvar.');
+      avisar('Não foi possível salvar.');
       return false;
     }
   }

@@ -1,1 +1,7 @@
-/* You can add global styles to this file, and also import other style files */
+body { margin: 0; }
+.fundo { position: fixed; inset: 0; background: rgba(25,21,40,.6); display: flex; align-items: flex-end; justify-content: center; z-index: 5; }
+.folhinha { box-sizing: border-box; width: 100%; max-width: 720px; max-height: 90dvh; overflow: auto; background: #fff; color: #191528; border-radius: 20px 20px 0 0; padding: 20px; font-family: Inter, system-ui, sans-serif; font-size: 16px; }
+.titulo { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; font-size: 1.25em; }
+.folhinha button { font: inherit; font-weight: 600; min-height: 48px; min-width: 48px; border: 1px solid #ddd; border-radius: 10px; background: #fff; }
+.folhinha .opcao { display: block; width: 100%; margin-bottom: 8px; background: #ebe8fd; color: #043f6a; }
+@media (min-width: 600px) { .folhinha { font-size: 20px; padding: 32px; } .folhinha button { min-height: 68px; min-width: 68px; } }
