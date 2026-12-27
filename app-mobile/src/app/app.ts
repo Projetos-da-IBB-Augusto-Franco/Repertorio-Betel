@@ -3,7 +3,7 @@ import { gravar, guardarTom, ler, Musica, observarConta, sincronizar } from './s
 import { avisar, perguntar } from './servicos/aviso';
 import { Editor } from './paginas/editor';
 import { filtrar, normalizar } from './servicos/busca';
-import { Perfil, vendoTons } from './paginas/perfil';
+import { Perfil, tela } from './paginas/perfil';
 import { Cifra } from './componentes/cifra';
 import { Baixar } from './componentes/baixar';
 import { Aviso } from './componentes/aviso';
@@ -54,13 +54,13 @@ import { Aviso } from './componentes/aviso';
         }
       </main>
     } @else {
-      <header>@if (aba() === 'perfil' && vendoTons() && logado()) {
+      <header>@if (aba() === 'perfil' && tela() && logado()) {
           <button class="icone" aria-label="Voltar" (click)="voltar()"><svg viewBox="0 0 24 24"><path d="M15.4 7.4 14 6l-6 6 6 6 1.4-1.4-4.6-4.6z"/></svg></button>
         }
-        <b>{{ aba() === 'perfil' && vendoTons() && logado() ? 'Meus tons' : aba() === 'inicio' ? 'Repertório Betel' : aba() === 'busca' ? 'Pesquisar' : 'Perfil' }}</b><img src="logo-branca.svg" alt="" width="40" height="40" /></header>
+        <b>{{ aba() === 'perfil' && tela() && logado() ? titulos[tela()] : aba() === 'inicio' ? 'Repertório Betel' : aba() === 'busca' ? 'Pesquisar' : 'Perfil' }}</b><img src="logo-branca.svg" alt="" width="40" height="40" /></header>
       <main>
         @if (aba() === 'perfil') {
-          <app-perfil [logado]="logado()" [admin]="admin()" [salvas]="salvas()" [tons]="tons()" (abrir)="abrir($event, true)" />
+          <app-perfil [logado]="logado()" [admin]="admin()" [salvas]="salvas()" [tons]="tons()" (abrir)="abrir($event, true)" [todas]="musicas()" />
         } @else if (aba() === 'busca') {
           <input type="search" placeholder="Buscar por nome ou trecho" [value]="busca()"
                  (input)="busca.set($any($event.target).value)" />
@@ -138,7 +138,8 @@ export class App {
   tons = signal<Record<number, string>>({});
   salvas = computed(() => this.musicas().filter((m) => this.tons()[m.id]));
   opcoes = signal(false);
-  vendoTons = vendoTons;
+  tela = tela;
+  titulos = { '': 'Perfil', tons: 'Meus tons', controle: 'Controle' };
   baixando = signal(false);
   leitorCifra = viewChild(Cifra);
   editor = viewChild(Editor);
@@ -182,7 +183,7 @@ export class App {
   fechar() {
     this.opcoes.set(false);
     this.baixando.set(false);
-    if (!this.editando()) return this.aberta() ? this.aberta.set(null) : vendoTons.set(false);
+    if (!this.editando()) return this.aberta() ? this.aberta.set(null) : tela.set('');
     if (!this.semPerguntar && this.editor()?.mudou()) {
       history.pushState(null, '');
       perguntar('Há alterações não salvas. Descartar?').then((sim) => {
